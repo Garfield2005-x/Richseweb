@@ -7,6 +7,8 @@ export default function AdminProducts() {
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingId, setEditingId] = useState(null);
+  const [uploadingTarget, setUploadingTarget] = useState(null);
+  const [imagePreviewError, setImagePreviewError] = useState(false);
   
   const [formData, setFormData] = useState({
     name: "",
@@ -44,6 +46,7 @@ export default function AdminProducts() {
   }, []);
 
   const handleOpenModal = (product = null) => {
+    setImagePreviewError(false);
     if (product) {
       setEditingId(product.id);
       setFormData({
@@ -122,6 +125,35 @@ export default function AdminProducts() {
     const newVariants = [...formData.variants];
     newVariants.splice(index, 1);
     setFormData({ ...formData, variants: newVariants });
+  };
+
+  const handleImageUpload = async (file, target = "main") => {
+    if (!file) return;
+    setUploadingTarget(target);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await fetch("/api/admin/products/upload", {
+        method: "POST",
+        body: fd,
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        alert(data.error || "อัปโหลดรูปภาพไม่สำเร็จ");
+        return;
+      }
+      if (target === "main") {
+        setImagePreviewError(false);
+        setFormData((prev) => ({ ...prev, image: data.url }));
+      } else {
+        handleVariantChange(target, "image", data.url);
+      }
+    } catch (err) {
+      console.error("Upload failed:", err);
+      alert("เกิดข้อผิดพลาดในการอัปโหลดรูปภาพ");
+    } finally {
+      setUploadingTarget(null);
+    }
   };
 
   const handleSave = async (e) => {
@@ -412,14 +444,31 @@ export default function AdminProducts() {
                             />
                           </div>
                           <div className="flex-1">
-                            <label className="block text-[10px] uppercase font-bold text-gray-400 mb-1">Image URL</label>
-                            <input
-                              type="text"
-                              value={variant.image || ""}
-                              onChange={(e) => handleVariantChange(index, "image", e.target.value)}
-                              className="w-full border border-gray-300 rounded-md px-3 py-2 text-[22px] focus:outline-none focus:ring-1 focus:ring-[#c3a2ab]"
-                              placeholder="e.g. /size15.png"
-                            />
+                            <label className="block text-[10px] uppercase font-bold text-gray-400 mb-1">Image URL / Upload</label>
+                            <div className="flex items-center gap-2">
+                              <input
+                                type="text"
+                                value={variant.image || ""}
+                                onChange={(e) => handleVariantChange(index, "image", e.target.value)}
+                                className="w-full border border-gray-300 rounded-md px-3 py-2 text-[22px] focus:outline-none focus:ring-1 focus:ring-[#c3a2ab]"
+                                placeholder="e.g. /size15.png or upload"
+                              />
+                              <label className="shrink-0 cursor-pointer px-2.5 py-2 rounded-md border border-gray-300 bg-gray-50 hover:bg-gray-100 text-[14px] font-bold text-gray-700 flex items-center gap-1">
+                                <span className="material-symbols-outlined text-[16px]">upload</span>
+                                {uploadingTarget === index ? "..." : ""}
+                                <input
+                                  type="file"
+                                  accept="image/*"
+                                  className="hidden"
+                                  disabled={uploadingTarget !== null}
+                                  onChange={(e) => {
+                                    const file = e.target.files?.[0];
+                                    if (file) handleImageUpload(file, index);
+                                    e.target.value = "";
+                                  }}
+                                />
+                              </label>
+                            </div>
                           </div>
                           <button
                             type="button"
@@ -506,15 +555,61 @@ export default function AdminProducts() {
                 </div>
 
                 <div>
-                  <label className="block text-[22px] font-bold text-gray-700 mb-2">Image URL</label>
-                  <input
-                    type="text"
-                    required
-                    value={formData.image}
-                    onChange={(e) => setFormData({ ...formData, image: e.target.value })}
-                    className="w-full border border-gray-300 rounded-lg px-4 py-3 focus:outline-none focus:ring-2 focus:ring-[#c3a2ab]"
-                    placeholder="e.g. /G11.png or https://..."
-                  />
+                  <label className="block text-[22px] font-bold text-gray-700 mb-2">Product Image (Upload or URL)</label>
+                  <div className="flex flex-col sm:flex-row items-start gap-4">
+                    <div className="w-24 h-24 rounded-xl border border-gray-200 bg-gray-50 overflow-hidden shrink-0 flex items-center justify-center">
+                      {formData.image && !imagePreviewError ? (
+                        /* eslint-disable-next-line @next/next/no-img-element */
+                        <img
+                          src={formData.image}
+                          alt="Preview"
+                          className="w-full h-full object-cover"
+                          onError={() => setImagePreviewError(true)}
+                        />
+                      ) : (
+                        <span className="material-symbols-outlined text-3xl text-gray-300">image</span>
+                      )}
+                    </div>
+                    <div className="flex-1 w-full space-y-2">
+                      <div className="flex flex-col sm:flex-row gap-2">
+                        <input
+                          type="text"
+                          required
+                          value={formData.image}
+                          onChange={(e) => {
+                            setImagePreviewError(false);
+                            setFormData({ ...formData, image: e.target.value });
+                          }}
+                          className="flex-1 border border-gray-300 rounded-lg px-4 py-3 focus:outline-none focus:ring-2 focus:ring-[#c3a2ab]"
+                          placeholder="วางลิงก์รูปภาพโดยตรง หรือกดอัปโหลดรูปด้านขวา"
+                        />
+                        <label className={`shrink-0 cursor-pointer px-4 py-3 rounded-lg font-bold text-[18px] flex items-center justify-center gap-2 transition-colors ${
+                          uploadingTarget === "main"
+                            ? "bg-gray-200 text-gray-500 cursor-wait"
+                            : "bg-[#161314] text-white hover:bg-gray-800"
+                        }`}>
+                          <span className="material-symbols-outlined text-[20px]">cloud_upload</span>
+                          <span>{uploadingTarget === "main" ? "กำลังอัปโหลด..." : "อัปโหลดรูป"}</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            disabled={uploadingTarget !== null}
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              if (file) handleImageUpload(file, "main");
+                              e.target.value = "";
+                            }}
+                          />
+                        </label>
+                      </div>
+                      {imagePreviewError && formData.image && (
+                        <p className="text-[16px] text-red-500 font-medium">
+                          ⚠️ ลิงก์นี้ไม่สามารถโหลดเป็นรูปภาพได้ (อาจเป็นลิงก์หน้าเว็บ ไม่ใช่ลิงก์ไฟล์รูปโดยตรง) แนะนำให้กดปุ่ม &quot;อัปโหลดรูป&quot; แทนครับ
+                        </p>
+                      )}
+                    </div>
+                  </div>
                 </div>
 
                 <div>

@@ -77,14 +77,37 @@ export async function getAdminLeaves() {
     if ((session?.user as { role?: string })?.role !== "ADMIN") return { error: "Unauthorized" };
 
     const leaves = await prisma.leaveRequest.findMany({
-      include: { user: { select: { name: true, email: true, baseSalary: true, baseSalaryShopee: true } } },
+      include: { user: { select: { id: true, name: true, email: true, baseSalary: true, baseSalaryShopee: true } } },
       orderBy: { createdAt: 'desc' },
-      take: 50,
     });
 
     return { success: true, leaves };
   } catch {
     return { error: "Failed to get admin leaves" };
+  }
+}
+
+export async function getAdminLiveStaff() {
+  try {
+    const session = await getServerSession(authOptions);
+    if ((session?.user as { role?: string })?.role !== "ADMIN") return { error: "Unauthorized" };
+
+    const staff = await prisma.user.findMany({
+      where: {
+        role: "STAFF",
+        isDeleted: false,
+      },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+      },
+      orderBy: { name: 'asc' },
+    });
+
+    return { success: true, staff };
+  } catch {
+    return { error: "Failed to get live staff" };
   }
 }
 
@@ -304,7 +327,7 @@ export async function getAdminTickets() {
 
     const tickets = await prisma.supportTicket.findMany({
       where: { status: { in: ["OPEN", "IN_PROGRESS"] } },
-      include: { user: { select: { name: true, phone: true } } },
+      include: { user: { select: { id: true, name: true, email: true, phone: true } } },
       orderBy: { createdAt: 'desc' },
     });
 

@@ -2,7 +2,7 @@ import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/lib/authOptions";
 import { redirect } from "next/navigation";
 import { getAdminLiveSessions } from "@/app/actions/live";
-import { getAdminLeaves, getSchedules, getAdminTickets } from "@/app/actions/portal";
+import { getAdminLeaves, getAdminLiveStaff, getSchedules, getAdminTickets } from "@/app/actions/portal";
 import AdminLiveTrackingClient from "./AdminLiveTrackingClient";
 
 export const metadata = {
@@ -19,11 +19,13 @@ export default async function AdminLiveTrackingPage() {
   const [
     liveRes,
     leavesRes,
+    staffRes,
     schedulesRes,
     ticketsRes
   ] = await Promise.all([
     getAdminLiveSessions(),
     getAdminLeaves(),
+    getAdminLiveStaff(),
     getSchedules(),
     getAdminTickets()
   ]);
@@ -44,6 +46,7 @@ export default async function AdminLiveTrackingPage() {
           initialOngoing={liveRes.success ? liveRes.ongoing : []} 
           initialCompleted={liveRes.success ? liveRes.completed : []} 
           initialLeaves={leavesRes.success ? leavesRes.leaves : []}
+          staffList={staffRes.success ? staffRes.staff : []}
           initialSchedules={schedulesRes.success ? schedulesRes.schedules : []}
           initialTickets={ticketsRes.success ? ticketsRes.tickets : []}
         />

@@ -8,10 +8,17 @@ import { deleteLiveSession, getAdminLiveSessions } from '@/app/actions/live';
 import { toast } from 'react-hot-toast';
 import SalaryReportModal from '@/app/components/SalaryReportModal';
 
+interface StaffMember {
+  id: string;
+  name: string | null;
+  email: string | null;
+}
+
 interface AdminLiveTrackingProps {
   initialOngoing: ExtendedSession[];
   initialCompleted: ExtendedSession[];
   initialLeaves: unknown[];
+  staffList?: StaffMember[];
   initialSchedules: unknown[];
   initialTickets: unknown[];
 }
@@ -40,15 +47,16 @@ export default function AdminLiveTrackingClient({
   initialOngoing, 
   initialCompleted,
   initialLeaves,
+  staffList = [],
   initialSchedules,
   initialTickets
 }: AdminLiveTrackingProps) {
   const router = useRouter();
   const [ongoing] = useState(initialOngoing);
   const [completed, setCompleted] = useState(initialCompleted);
-  const [leaves] = useState(initialLeaves);
+  const leaves = initialLeaves;
   const [schedules] = useState(initialSchedules);
-  const [tickets] = useState(initialTickets);
+  const tickets = initialTickets;
 // ---------- EDIT‑TIME STATE ----------
 const [editSessionId, setEditSessionId] = useState<string>('');
 const [editStartTime, setEditStartTime] = useState<string>('');
@@ -108,8 +116,10 @@ const [showEditModal, setShowEditModal] = useState(false);
   const [activeTab, setActiveTab] = useState<'live' | 'timesheet' | 'schedule' | 'support'>('live');
   const [now, setNow] = useState(new Date());
   const [lightboxImg, setLightboxImg] = useState<string | null>(null);
-  const [selectedLeaveStaff, setSelectedLeaveStaff] = useState<string | null>(null);
+  const [selectedLeaveStaff, setSelectedLeaveStaff] = useState<{ key: string; name: string } | null>(null);
   const [selectedLeaveMonth, setSelectedLeaveMonth] = useState<string | null>(null);
+  const [selectedLeaveYear, setSelectedLeaveYear] = useState<string | null>(null);
+  const [selectedTicketStaff, setSelectedTicketStaff] = useState<string | null>(null);
 
   useEffect(() => {
     const interval = setInterval(() => {
@@ -735,79 +745,138 @@ return (
                 </span>
               </div>
 
-              {/* ── Month Tab Bar ── */}
+              {/* ── Year & Month Tab Bar ── */}
               {(() => {
                 type LeaveRow = { startDate: string };
+                const yearSet = new Set<string>();
                 const monthSet = new Set<string>();
+                yearSet.add(String(new Date().getFullYear()));
                 (leaves as unknown as LeaveRow[]).forEach((lv) => {
                   const d = new Date(lv.startDate);
-                  monthSet.add(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
+                  const y = String(d.getFullYear());
+                  yearSet.add(y);
+                  if (!selectedLeaveYear || selectedLeaveYear === y) {
+                    monthSet.add(`${y}-${String(d.getMonth() + 1).padStart(2, '0')}`);
+                  }
                 });
+                const years = Array.from(yearSet).sort((a, b) => b.localeCompare(a));
                 const months = Array.from(monthSet).sort((a, b) => b.localeCompare(a));
-                if (months.length === 0) return null;
                 const thMonths = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
                 return (
-                  <div className="flex items-center gap-2 mb-6 overflow-x-auto pb-1">
-                    <button
-                      onClick={() => { setSelectedLeaveMonth(null); setSelectedLeaveStaff(null); }}
-                      className={`shrink-0 px-4 py-2 rounded-xl text-xs font-bold transition-all duration-150 ${
-                        !selectedLeaveMonth
-                          ? 'bg-[#161314] text-white shadow-sm'
-                          : 'bg-gray-100 text-gray-500 hover:bg-gray-200'
-                      }`}
-                    >
-                      ทั้งหมด
-                    </button>
-                    {months.map((m) => {
-                      const [y, mo] = m.split('-');
-                      const label = `${thMonths[parseInt(mo) - 1]} ${parseInt(y) + 543}`;
-                      const isActive = selectedLeaveMonth === m;
-                      return (
+                  <div className="space-y-2 mb-6">
+                    {/* Year Filter */}
+                    <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                      <button
+                        onClick={() => { setSelectedLeaveYear(null); setSelectedLeaveMonth(null); }}
+                        className={`shrink-0 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all duration-150 ${
+                          !selectedLeaveYear
+                            ? 'bg-[#161314] text-white shadow-sm'
+                            : 'bg-gray-100 text-gray-500 hover:bg-gray-200'
+                        }`}
+                      >
+                        ทุกปี
+                      </button>
+                      {years.map((y) => {
+                        const isActive = selectedLeaveYear === y;
+                        return (
+                          <button
+                            key={y}
+                            onClick={() => { setSelectedLeaveYear(isActive ? null : y); setSelectedLeaveMonth(null); }}
+                            className={`shrink-0 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all duration-150 ${
+                              isActive
+                                ? 'bg-[#161314] text-white shadow-sm'
+                                : 'bg-gray-100 text-gray-500 hover:bg-gray-200'
+                            }`}
+                          >
+                            ทั้งปี {parseInt(y) + 543}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {/* Month Filter */}
+                    {months.length > 0 && (
+                      <div className="flex items-center gap-2 overflow-x-auto pb-1">
                         <button
-                          key={m}
-                          onClick={() => { setSelectedLeaveMonth(isActive ? null : m); setSelectedLeaveStaff(null); }}
+                          onClick={() => { setSelectedLeaveMonth(null); }}
                           className={`shrink-0 px-4 py-2 rounded-xl text-xs font-bold transition-all duration-150 ${
-                            isActive
+                            !selectedLeaveMonth
                               ? 'bg-[#F07098] text-white shadow-sm'
                               : 'bg-gray-100 text-gray-500 hover:bg-gray-200'
                           }`}
                         >
-                          {label}
+                          {selectedLeaveYear ? 'ทั้งปี (ทุกเดือน)' : 'ทุกเดือน'}
                         </button>
-                      );
-                    })}
+                        {months.map((m) => {
+                          const [y, mo] = m.split('-');
+                          const label = `${thMonths[parseInt(mo) - 1]} ${parseInt(y) + 543}`;
+                          const isActive = selectedLeaveMonth === m;
+                          return (
+                            <button
+                              key={m}
+                              onClick={() => { setSelectedLeaveMonth(isActive ? null : m); }}
+                              className={`shrink-0 px-4 py-2 rounded-xl text-xs font-bold transition-all duration-150 ${
+                                isActive
+                                  ? 'bg-[#F07098] text-white shadow-sm'
+                                  : 'bg-gray-100 text-gray-500 hover:bg-gray-200'
+                              }`}
+                            >
+                              {label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                 );
               })()}
 
               {/* ── Staff Summary Grid ── */}
               {(() => {
-                type LeaveRow = { id: string; user: { name: string }; leaveType: string; startDate: string; endDate: string; reason: string; status: string };
-                const staffMap: Record<string, { name: string; sick: number; personal: number; vacation: number; other: number; pending: number; total: number }> = {};
+                type LeaveRow = { id: string; user: { id?: string; name?: string | null; email?: string | null }; leaveType: string; startDate: string; endDate: string; reason: string; status: string };
+                const getStaffKey = (u: { id?: string | null; email?: string | null; name?: string | null }) =>
+                  u.id || u.email || u.name || 'unknown';
+                const staffMap: Record<string, { key: string; name: string; sick: number; personal: number; vacation: number; other: number; pending: number; total: number }> = {};
+
+                // Seed with all active live staff so everyone appears even with 0 leaves
+                staffList.forEach((st) => {
+                  const key = getStaffKey(st);
+                  const displayName = st.name || st.email || 'Unknown';
+                  if (!staffMap[key]) {
+                    staffMap[key] = { key, name: displayName, sick: 0, personal: 0, vacation: 0, other: 0, pending: 0, total: 0 };
+                  }
+                });
+
                 (leaves as unknown as LeaveRow[])
                   .filter((lv) => {
-                    if (!selectedLeaveMonth) return true;
                     const d = new Date(lv.startDate);
-                    const m = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-                    return m === selectedLeaveMonth;
+                    const y = String(d.getFullYear());
+                    const m = `${y}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+                    if (selectedLeaveYear && y !== selectedLeaveYear) return false;
+                    if (selectedLeaveMonth && m !== selectedLeaveMonth) return false;
+                    return true;
                   })
                   .forEach((lv) => {
-                  const n = lv.user.name || 'Unknown';
-                  if (!staffMap[n]) staffMap[n] = { name: n, sick: 0, personal: 0, vacation: 0, other: 0, pending: 0, total: 0 };
-                  const days = Math.round((new Date(lv.endDate).getTime() - new Date(lv.startDate).getTime()) / 86400000) + 1;
-                  if (lv.leaveType === 'SICK') staffMap[n].sick += days;
-                  else if (lv.leaveType === 'PERSONAL') staffMap[n].personal += days;
-                  else if (lv.leaveType === 'VACATION') staffMap[n].vacation += days;
-                  else staffMap[n].other += days;
-                  if (lv.status === 'PENDING') staffMap[n].pending += 1;
-                  staffMap[n].total += days;
-                });
-                const staffList = Object.values(staffMap);
-                if (staffList.length === 0) return null;
+                    const key = getStaffKey(lv.user);
+                    const displayName = lv.user.name || lv.user.email || 'Unknown';
+                    if (!staffMap[key]) {
+                      staffMap[key] = { key, name: displayName, sick: 0, personal: 0, vacation: 0, other: 0, pending: 0, total: 0 };
+                    }
+                    if (lv.status === 'PENDING') staffMap[key].pending += 1;
+                    if (lv.status === 'REJECTED') return;
+                    const days = Math.round((new Date(lv.endDate).getTime() - new Date(lv.startDate).getTime()) / 86400000) + 1;
+                    if (lv.leaveType === 'SICK') staffMap[key].sick += days;
+                    else if (lv.leaveType === 'PERSONAL') staffMap[key].personal += days;
+                    else if (lv.leaveType === 'VACATION') staffMap[key].vacation += days;
+                    else staffMap[key].other += days;
+                    staffMap[key].total += days;
+                  });
+                const staffSummaryList = Object.values(staffMap).sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, 'th'));
+                if (staffSummaryList.length === 0) return null;
                 return (
                   <div className="mb-8">
                     <div className="flex items-center justify-between mb-3">
-                      <p className="text-xs font-bold text-gray-400 uppercase tracking-widest">สรุปวันลาแต่ละคน — คลิกเพื่อดูรายละเอียด</p>
+                      <p className="text-xs font-bold text-gray-400 uppercase tracking-widest">สรุปวันลาแต่ละคน ({staffSummaryList.length} คน) — คลิกเพื่อดูรายละเอียด</p>
                       {selectedLeaveStaff && (
                         <button
                           onClick={() => setSelectedLeaveStaff(null)}
@@ -819,12 +888,12 @@ return (
                       )}
                     </div>
                     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3">
-                      {staffList.map((s) => {
-                        const isSelected = selectedLeaveStaff === s.name;
+                      {staffSummaryList.map((s) => {
+                        const isSelected = selectedLeaveStaff?.key === s.key;
                         return (
                           <button
-                            key={s.name}
-                            onClick={() => setSelectedLeaveStaff(isSelected ? null : s.name)}
+                            key={s.key}
+                            onClick={() => setSelectedLeaveStaff(isSelected ? null : { key: s.key, name: s.name })}
                             className={`relative text-left p-4 rounded-2xl border transition-all duration-200 ${
                               isSelected
                                 ? 'bg-[#F07098]/10 border-[#F07098]/40 shadow-md ring-2 ring-[#F07098]/20'
@@ -851,6 +920,11 @@ return (
                               {s.personal > 0 && <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-violet-50 text-violet-600 border border-violet-100">กิจ {s.personal}ว.</span>}
                               {s.vacation > 0 && <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-sky-50 text-sky-600 border border-sky-100">พักร้อน {s.vacation}ว.</span>}
                               {s.other > 0 && <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-gray-100 text-gray-600">อื่นๆ {s.other}ว.</span>}
+                              {s.total === 0 && (
+                                <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-gray-50 text-gray-400 border border-gray-100">
+                                  {selectedLeaveYear || selectedLeaveMonth ? 'ไม่มีวันลาในช่วงนี้' : 'ยังไม่เคยลา'}
+                                </span>
+                              )}
                             </div>
                             {/* Pending badge */}
                             {s.pending > 0 && (
@@ -870,24 +944,35 @@ return (
               {selectedLeaveStaff && (
                 <div className="flex items-center gap-2 mb-4 px-4 py-2.5 bg-[#F07098]/5 border border-[#F07098]/20 rounded-xl">
                   <span className="material-symbols-outlined text-[16px] text-[#F07098]">filter_alt</span>
-                  <span className="text-sm font-bold text-[#F07098]">แสดงเฉพาะ: {selectedLeaveStaff}</span>
+                  <span className="text-sm font-bold text-[#F07098]">แสดงเฉพาะ: {selectedLeaveStaff.name}</span>
                 </div>
               )}
 
-              {leaves.length > 0 ? (
+              {(() => {
+                const filteredLeaves = (leaves as unknown[]).filter((l) => {
+                  const lv = l as { user: { id?: string | null; name?: string | null; email?: string | null }; startDate: string };
+                  const key = lv.user.id || lv.user.email || lv.user.name || 'unknown';
+                  if (selectedLeaveStaff && key !== selectedLeaveStaff.key) return false;
+                  const d = new Date(lv.startDate);
+                  const y = String(d.getFullYear());
+                  const m = `${y}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+                  if (selectedLeaveYear && y !== selectedLeaveYear) return false;
+                  if (selectedLeaveMonth && m !== selectedLeaveMonth) return false;
+                  return true;
+                });
+
+                if (filteredLeaves.length === 0) {
+                  return (
+                    <div className="text-center py-12 bg-gray-50 rounded-2xl border border-dashed border-gray-200">
+                      <span className="material-symbols-outlined text-4xl text-gray-300 mb-2">event_busy</span>
+                      <p className="text-sm font-medium text-gray-500">ไม่มีรายการขอลาในช่วงเวลานี้</p>
+                    </div>
+                  );
+                }
+
+                return (
                 <div className="grid gap-3">
-                  {(leaves as unknown[])
-                    .filter((l) => {
-                      const lv = l as { user: { name: string }; startDate: string };
-                      if (selectedLeaveStaff && lv.user.name !== selectedLeaveStaff) return false;
-                      if (selectedLeaveMonth) {
-                        const d = new Date(lv.startDate);
-                        const m = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-                        if (m !== selectedLeaveMonth) return false;
-                      }
-                      return true;
-                    })
-                    .map((l) => {
+                  {filteredLeaves.map((l) => {
                     const leave = l as { id: string; user: { name: string; baseSalary?: number; baseSalaryShopee?: number }; leaveType: string; startDate: string; endDate: string; reason: string; status: string; platform?: string | null };
                     const start = new Date(leave.startDate);
                     const end = new Date(leave.endDate);
@@ -1030,12 +1115,8 @@ return (
                     );
                   })}
                 </div>
-              ) : (
-                <div className="flex flex-col items-center justify-center py-16 bg-gray-50 rounded-2xl border border-dashed border-gray-200">
-                  <span className="material-symbols-outlined text-[48px] text-gray-300 mb-3">event_available</span>
-                  <p className="text-gray-400 font-medium">ไม่มีคำขอลาในขณะนี้</p>
-                </div>
-              )}
+                );
+              })()}
             </div>
 
             {/* Schedules Table */}
@@ -1069,47 +1150,217 @@ return (
         {/* 4. SUPPORT TICKETS TAB */}
         {activeTab === 'support' && (
           <div className="animate-in fade-in">
-            <h3 className="text-xl font-bold text-[#161314] mb-6">Active Support Tickets (SOS)</h3>
-            <div className="grid gap-4">
-              {tickets.length > 0 ? (
-                (tickets as unknown[]).map((tick) => {
-                  const t = tick as { id: string; issueType: string; user: { name: string }; createdAt: string; description: string; status: string };
-                  return (
-                    <div key={t.id} className="p-6 rounded-[24px] border border-gray-100 bg-white shadow-sm flex flex-col md:flex-row justify-between md:items-center gap-4">
-                      <div>
-                        <div className="flex items-center gap-3 mb-2">
-                          <span className={`px-2 py-1 rounded text-[10px] font-bold uppercase tracking-wider ${
-                            t.issueType === 'EQUIPMENT' ? 'bg-purple-100 text-purple-700' :
-                            t.issueType === 'NETWORK' ? 'bg-blue-100 text-blue-700' :
-                            t.issueType === 'BANNED' ? 'bg-red-100 text-red-700' :
-                            'bg-gray-200 text-gray-700'
-                          }`}>
-                            {t.issueType}
-                          </span>
-                          <span className="text-xs font-bold text-gray-500">{t.user.name}</span>
-                          <span className="text-xs text-gray-400">{format(new Date(t.createdAt), 'dd MMM HH:mm')}</span>
-                        </div>
-                        <p className="text-gray-700 text-sm font-medium">{t.description}</p>
-                      </div>
-                      
-                      <div className="flex items-center gap-2">
-                        {t.status === 'OPEN' ? (
-                          <button onClick={() => handleUpdateTicket(t.id, 'IN_PROGRESS')} className="px-4 py-2 bg-blue-500 text-white rounded-xl text-xs font-bold uppercase tracking-widest hover:bg-blue-600 transition-all">Acknowledge</button>
-                        ) : t.status === 'IN_PROGRESS' ? (
-                          <button onClick={() => handleUpdateTicket(t.id, 'RESOLVED')} className="px-4 py-2 bg-emerald-500 text-white rounded-xl text-xs font-bold uppercase tracking-widest hover:bg-emerald-600 transition-all">Mark Resolved</button>
-                        ) : (
-                          <span className="px-4 py-2 bg-gray-100 text-gray-400 rounded-xl text-xs font-bold uppercase tracking-widest">Resolved</span>
-                        )}
-                      </div>
+            {(() => {
+              type TicketItem = {
+                id: string;
+                issueType: string;
+                createdAt: string;
+                description: string;
+                status: string;
+                user: { id?: string | null; name?: string | null; email?: string | null; phone?: string | null };
+              };
+
+              const allTickets = tickets as unknown as TicketItem[];
+              const groupedMap: Record<string, {
+                key: string;
+                name: string;
+                phone?: string | null;
+                openCount: number;
+                inProgressCount: number;
+                items: TicketItem[];
+              }> = {};
+
+              allTickets.forEach((t) => {
+                const key = t.user?.id || t.user?.email || t.user?.name || 'unknown';
+                const name = t.user?.name || t.user?.email || 'Unknown';
+                if (!groupedMap[key]) {
+                  groupedMap[key] = {
+                    key,
+                    name,
+                    phone: t.user?.phone,
+                    openCount: 0,
+                    inProgressCount: 0,
+                    items: [],
+                  };
+                }
+                if (t.status === 'OPEN') groupedMap[key].openCount += 1;
+                else if (t.status === 'IN_PROGRESS') groupedMap[key].inProgressCount += 1;
+                groupedMap[key].items.push(t);
+              });
+
+              const staffGroups = Object.values(groupedMap).sort(
+                (a, b) => b.openCount - a.openCount || b.items.length - a.items.length || a.name.localeCompare(b.name, 'th')
+              );
+
+              const visibleGroups = selectedTicketStaff
+                ? staffGroups.filter((g) => g.key === selectedTicketStaff)
+                : staffGroups;
+
+              const totalOpen = allTickets.filter((t) => t.status === 'OPEN').length;
+              const totalInProgress = allTickets.filter((t) => t.status === 'IN_PROGRESS').length;
+
+              return (
+                <>
+                  {/* Header */}
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
+                    <div>
+                      <h3 className="text-xl font-bold text-[#161314]">Active Support Tickets (SOS)</h3>
+                      <p className="text-sm text-gray-400 mt-0.5">แยกตามรายบุคคลที่ส่งแจ้งปัญหาเข้ามา</p>
                     </div>
-                  );
-                })
-              ) : (
-                <div className="text-center py-12 text-gray-400 font-medium bg-gray-50 rounded-2xl">
-                  ไม่มีปัญหาแจ้งเตือน
-                </div>
-              )}
-            </div>
+                    <div className="flex items-center gap-2">
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold">
+                        <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse inline-block" />
+                        รอรับเรื่อง {totalOpen}
+                      </span>
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-blue-50 border border-blue-200 text-blue-700 text-xs font-bold">
+                        กำลังดำเนินการ {totalInProgress}
+                      </span>
+                    </div>
+                  </div>
+
+                  {staffGroups.length > 0 ? (
+                    <>
+                      {/* Staff Filter Pills */}
+                      <div className="flex items-center gap-2 overflow-x-auto pb-2 mb-6">
+                        <button
+                          onClick={() => setSelectedTicketStaff(null)}
+                          className={`shrink-0 px-4 py-2 rounded-xl text-xs font-bold transition-all duration-150 ${
+                            !selectedTicketStaff
+                              ? 'bg-[#161314] text-white shadow-sm'
+                              : 'bg-gray-100 text-gray-500 hover:bg-gray-200'
+                          }`}
+                        >
+                          ทั้งหมด ({allTickets.length})
+                        </button>
+                        {staffGroups.map((g) => {
+                          const isSelected = selectedTicketStaff === g.key;
+                          return (
+                            <button
+                              key={g.key}
+                              onClick={() => setSelectedTicketStaff(isSelected ? null : g.key)}
+                              className={`shrink-0 inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all duration-150 ${
+                                isSelected
+                                  ? 'bg-[#F07098] text-white shadow-sm'
+                                  : 'bg-white border border-gray-200 text-gray-700 hover:border-gray-300'
+                              }`}
+                            >
+                              <span>{g.name}</span>
+                              <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-black ${
+                                isSelected
+                                  ? 'bg-white/20 text-white'
+                                  : g.openCount > 0
+                                  ? 'bg-rose-100 text-rose-700'
+                                  : 'bg-blue-100 text-blue-700'
+                              }`}>
+                                {g.items.length}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {/* Grouped by Staff */}
+                      <div className="grid gap-6">
+                        {visibleGroups.map((group) => (
+                          <div key={group.key} className="rounded-[24px] border border-gray-100 bg-white shadow-sm overflow-hidden">
+                            {/* Person Header */}
+                            <div className="px-6 py-4 bg-gray-50/70 border-b border-gray-100 flex flex-wrap items-center justify-between gap-3">
+                              <div className="flex items-center gap-3">
+                                <div className="w-10 h-10 rounded-full bg-gradient-to-br from-[#F07098] to-[#c3a2ab] flex items-center justify-center text-white font-black text-sm shrink-0">
+                                  {group.name.charAt(0)}
+                                </div>
+                                <div>
+                                  <div className="font-bold text-[#161314] text-base flex items-center gap-2">
+                                    <span>{group.name}</span>
+                                    {group.phone && (
+                                      <span className="text-xs font-medium text-gray-400">({group.phone})</span>
+                                    )}
+                                  </div>
+                                  <div className="text-xs text-gray-400">
+                                    ส่งแจ้งทั้งหมด {group.items.length} รายการ
+                                  </div>
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                {group.openCount > 0 && (
+                                  <span className="px-2.5 py-1 rounded-full bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-bold">
+                                    รอรับเรื่อง {group.openCount}
+                                  </span>
+                                )}
+                                {group.inProgressCount > 0 && (
+                                  <span className="px-2.5 py-1 rounded-full bg-blue-50 border border-blue-200 text-blue-700 text-[11px] font-bold">
+                                    กำลังดำเนินการ {group.inProgressCount}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+
+                            {/* Person's Tickets */}
+                            <div className="divide-y divide-gray-100">
+                              {group.items.map((t) => (
+                                <div key={t.id} className="p-5 flex flex-col md:flex-row justify-between md:items-center gap-4 hover:bg-gray-50/50 transition-colors">
+                                  <div className="space-y-1.5">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${
+                                        t.issueType === 'EQUIPMENT' ? 'bg-purple-100 text-purple-700' :
+                                        t.issueType === 'NETWORK' ? 'bg-blue-100 text-blue-700' :
+                                        t.issueType === 'BANNED' ? 'bg-red-100 text-red-700' :
+                                        'bg-gray-200 text-gray-700'
+                                      }`}>
+                                        {t.issueType}
+                                      </span>
+                                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                                        t.status === 'OPEN'
+                                          ? 'bg-rose-50 text-rose-600 border border-rose-200'
+                                          : t.status === 'IN_PROGRESS'
+                                          ? 'bg-blue-50 text-blue-600 border border-blue-200'
+                                          : 'bg-gray-100 text-gray-500'
+                                      }`}>
+                                        {t.status === 'OPEN' ? 'รอรับเรื่อง' : t.status === 'IN_PROGRESS' ? 'กำลังดำเนินการ' : 'แก้ไขแล้ว'}
+                                      </span>
+                                      <span className="text-xs text-gray-400">
+                                        {format(new Date(t.createdAt), 'dd MMM yyyy HH:mm')}
+                                      </span>
+                                    </div>
+                                    <p className="text-gray-700 text-sm font-medium">{t.description}</p>
+                                  </div>
+
+                                  <div className="flex items-center gap-2 shrink-0">
+                                    {t.status === 'OPEN' ? (
+                                      <button
+                                        onClick={() => handleUpdateTicket(t.id, 'IN_PROGRESS')}
+                                        className="px-4 py-2 bg-blue-500 text-white rounded-xl text-xs font-bold uppercase tracking-widest hover:bg-blue-600 transition-all"
+                                      >
+                                        Acknowledge
+                                      </button>
+                                    ) : t.status === 'IN_PROGRESS' ? (
+                                      <button
+                                        onClick={() => handleUpdateTicket(t.id, 'RESOLVED')}
+                                        className="px-4 py-2 bg-emerald-500 text-white rounded-xl text-xs font-bold uppercase tracking-widest hover:bg-emerald-600 transition-all"
+                                      >
+                                        Mark Resolved
+                                      </button>
+                                    ) : (
+                                      <span className="px-4 py-2 bg-gray-100 text-gray-400 rounded-xl text-xs font-bold uppercase tracking-widest">
+                                        Resolved
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </>
+                  ) : (
+                    <div className="text-center py-12 text-gray-400 font-medium bg-gray-50 rounded-2xl border border-dashed border-gray-200">
+                      ไม่มีปัญหาแจ้งเตือน
+                    </div>
+                  )}
+                </>
+              );
+            })()}
           </div>
         )}
 
