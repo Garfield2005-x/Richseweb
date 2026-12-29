@@ -9,6 +9,7 @@ import { Analytics } from "@vercel/analytics/react";
 import CookieBanner from "./components/cookie/CookieBanner";
 import CookieSettingsTrigger from "./components/cookie/CookieSettingsTrigger";
 import GoogleAnalytics from "./components/analytics/GoogleAnalytics";
+import ChristmasSnowfall from "./components/ChristmasSnowfall";
 
 /**
  * 🖋️ Montserrat for Branding & Headers
@@ -115,6 +116,7 @@ export default function RootLayout({
         <link rel="apple-touch-icon" href="/icon-192.png" />
       </head>
       <body className={`${montserrat.variable} ${dbHeavent.variable} font-sans antialiased`}>
+        <ChristmasSnowfall />
         <CartProvider>
         <Providers>
           {children}
